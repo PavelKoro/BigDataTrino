@@ -1,0 +1,57 @@
+services:
+  pg:
+    image: postgres:17
+    container_name: lab4-pg
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+    ports:
+      - "15432:5432"
+    volumes:
+      - ./init/postgres:/docker-entrypoint-initdb.d:ro
+      - "./исходные данные:/csv:ro"
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U lab -d shop -tAc 'SELECT count(*) FROM mock_data' | grep -qx 5000"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  ch:
+    image: clickhouse/clickhouse-server:25.3
+    container_name: lab4-ch
+    environment:
+      CLICKHOUSE_USER: lab
+      CLICKHOUSE_PASSWORD: lab
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "18123:8123"
+      - "19000:9000"
+    volumes:
+      - ./init/clickhouse:/docker-entrypoint-initdb.d:ro
+      - "./исходные данные:/csv:ro"
+      - ch_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client -u lab --password lab -q 'SELECT count() FROM default.mock_data' | grep -qx 5000"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  trino:
+    image: trinodb/trino:470
+    container_name: lab4-trino
+    ports:
+      - "18080:8080"
+    volumes:
+      - ./trino/catalog:/etc/trino/catalog:ro
+      - ./etl:/etl:ro
+    depends_on:
+      pg:
+        condition: service_healthy
+      ch:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  ch_data:
